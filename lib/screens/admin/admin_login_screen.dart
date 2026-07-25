@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'admin_dashboard_screen.dart';
 import '../../providers/auth_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'admin_mfa_enroll_screen.dart';
+import 'admin_mfa_verify_screen.dart';
 
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
@@ -131,19 +133,32 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
     if (success) {
       if (authProvider.userProfile?.role == 'admin') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Admin Login Successful"),
-            backgroundColor: Colors.green,
-          ),
-        );
+        try {
+          final factors = await supabase.auth.mfa.listFactors();
+          final hasTotpEnrolled = factors.totp.isNotEmpty;
 
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (context) => const AdminDashboardScreen(),
-          ),
-          (Route<dynamic> route) => false,
-        );
+          if (hasTotpEnrolled) {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
+                builder: (context) => AdminMfaVerifyScreen(factorId: factors.totp.first.id),
+              ),
+            );
+          } else {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
+                builder: (context) => const AdminMfaEnrollScreen(),
+              ),
+            );
+          }
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text("MFA Error: $e"),
+              backgroundColor: Colors.red,
+            ),
+          );
+          await authProvider.logout();
+        }
       } else {
         await authProvider.logout();
         ScaffoldMessenger.of(context).showSnackBar(
