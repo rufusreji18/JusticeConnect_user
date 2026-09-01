@@ -1,32 +1,33 @@
-import 'package:flutter/material.dart';
+import '../models/notification_model.dart';
+import 'supabase_service.dart';
 
-class NotificationService extends ChangeNotifier {
-  static final NotificationService _instance = NotificationService._internal();
-  factory NotificationService() => _instance;
-  NotificationService._internal();
+class NotificationService {
+  final _client = SupabaseService.client;
 
-  String? _fcmToken;
-  String? get fcmToken => _fcmToken;
-
-  Future<void> init() async {
-    try {
-      // Setup Firebase Messaging / Push Notifications if configured
-      // Since it requires platform specific native settings, we catch exceptions safely
-      _fcmToken = "mock_fcm_token_xyz123abc789";
-      print("NotificationService: Initialized. Token: $_fcmToken");
-    } catch (e) {
-      print("NotificationService: Firebase setup skipped: $e");
-    }
+  Future<List<NotificationModel>> getUserNotifications() async {
+    final response = await _client
+        .from('notifications')
+        .select()
+        .order('created_at', ascending: false);
+        
+    return (response as List).map((json) => NotificationModel.fromJson(json)).toList();
   }
 
-  // Request notification permissions
-  Future<bool> requestPermissions() async {
-    print("NotificationService: Permissions requested & granted.");
-    return true;
+  Future<void> markAsRead(String id) async {
+    await _client
+        .from('notifications')
+        .update({'is_read': true})
+        .eq('id', id);
   }
 
-  // Trigger push notifications locally for UI simulation
-  void showNotification({required String title, required String message}) {
-    print("Local Notification: $title - $message");
+  Future<void> markAllAsRead() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return;
+    
+    await _client
+        .from('notifications')
+        .update({'is_read': true})
+        .eq('user_id', userId)
+        .eq('is_read', false);
   }
 }
